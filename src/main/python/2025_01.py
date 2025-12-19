@@ -18,25 +18,15 @@ Output3 = int
 
 class Solution(SolutionBase[Output1, Output2, Output3]):
     def part_1(self, inputs: tuple[str, ...]) -> Output1:
-        return sum(
-            line.count("ba") + line.count("na") + line.count("ne")
-            for line in inputs
-        )
+        return sum(len(line) // 2 for line in inputs)
 
     def part_2(self, inputs: tuple[str, ...]) -> Output2:
-        ans = 0
-        for line in inputs:
-            cnt = line.count("ba") + line.count("na") + line.count("ne")
-            if cnt % 2 == 0:
-                ans += cnt
-        return ans
+        return sum(
+            sz for sz in (len(line) // 2 for line in inputs) if sz & 1 == 0
+        )
 
     def part_3(self, inputs: tuple[str, ...]) -> Output3:
-        return sum(
-            line.count("ba") + line.count("na")
-            for line in inputs
-            if "ne" not in line
-        )
+        return sum(len(line) // 2 for line in inputs if "ne" not in line)
 
     @ffc_samples(
         (

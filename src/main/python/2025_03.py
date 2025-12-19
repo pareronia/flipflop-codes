@@ -20,36 +20,34 @@ Output3 = int
 
 class Solution(SolutionBase[Output1, Output2, Output3]):
     def part_1(self, inputs: tuple[str, ...]) -> Output1:
-        cnt = Counter[str](inputs)
-        return cnt.most_common()[0][0]
+        return Counter[str](inputs).most_common()[0][0]
 
     def part_2(self, inputs: tuple[str, ...]) -> Output2:
-        red, green, blue, special = 0, 0, 0, 0
-        for line in inputs:
-            r, g, b = (int(sp) for sp in line.split(","))
-            if r == g or r == b or g == b:  # noqa:PLR1714,SIM109
-                special += 1
-            elif r > g and r > b:
-                red += 1
-            elif g > r and g > b:
-                green += 1
-            elif b > r and b > g:
-                blue += 1
-        return green
+        return sum(
+            not (r == g or r == b or g == b) and g > r and g > b  # noqa:PLR1714,SIM109
+            for r, g, b in (
+                (int(sp) for sp in line.split(",")) for line in inputs
+            )
+        )
 
     def part_3(self, inputs: tuple[str, ...]) -> Output3:
-        ans = 0
-        for line in inputs:
-            r, g, b = (int(sp) for sp in line.split(","))
+        def value(r: int, g: int, b: int) -> int:
             if r == g or r == b or g == b:  # noqa:PLR1714,SIM109
-                ans += 10
-            elif r > g and r > b:
-                ans += 5
-            elif g > r and g > b:
-                ans += 2
-            elif b > r and b > g:
-                ans += 4
-        return ans
+                return 10
+            if r > g and r > b:
+                return 5
+            if g > r and g > b:
+                return 2
+            if b > r and b > g:
+                return 4
+            raise ValueError
+
+        return sum(
+            value(r, g, b)
+            for r, g, b in (
+                (int(sp) for sp in line.split(",")) for line in inputs
+            )
+        )
 
     @ffc_samples(
         (

@@ -1,4 +1,10 @@
+import itertools
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from collections.abc import Iterator
 
 from ffc.common import SolutionBase
 from ffc.common import ffc_samples
@@ -15,38 +21,29 @@ Output3 = int
 
 
 class Solution(SolutionBase[Output1, Output2, Output3]):
-    def part_1(self, inputs: tuple[str, ...]) -> Output1:
-        ans = 0
-        prev = (0, 0)
-        for line in inputs:
-            x, y = (int(sp) for sp in line.split(","))
-            ans += abs(prev[0] - x) + abs(prev[1] - y)
-            prev = (x, y)
-        return ans
-
-    def part_2(self, inputs: tuple[str, ...]) -> Output2:
-        ans = 0
-        prev = (0, 0)
-        for line in inputs:
-            x, y = (int(sp) for sp in line.split(","))
-            ans += max(abs(prev[0] - x), abs(prev[1] - y))
-            prev = (x, y)
-        return ans
-
-    def part_3(self, inputs: tuple[str, ...]) -> Output3:
-        p = sorted(
-            (
+    def distances(
+        self,
+        inputs: tuple[str, ...],
+        sort: bool = False,  # noqa:FBT001,FBT002
+    ) -> Iterator[tuple[int, int]]:
+        def get_points() -> Iterable[tuple[int, int]]:
+            points = (
                 (int(x), int(y))
                 for x, y in (line.split(",") for line in inputs)
-            ),
-            key=lambda pp: pp[0] + pp[1],
-        )
-        ans = 0
-        prev = (0, 0)
-        for pp in p:
-            ans += max(abs(prev[0] - pp[0]), abs(prev[1] - pp[1]))
-            prev = pp
-        return ans
+            )
+            return sorted(points, key=sum) if sort else points
+
+        for p1, p2 in itertools.pairwise(((0, 0), *get_points())):
+            yield abs(p1[0] - p2[0]), abs(p1[1] - p2[1])
+
+    def part_1(self, inputs: tuple[str, ...]) -> Output1:
+        return sum(dx + dy for dx, dy in self.distances(inputs))
+
+    def part_2(self, inputs: tuple[str, ...]) -> Output2:
+        return sum(max(dx, dy) for dx, dy in self.distances(inputs))
+
+    def part_3(self, inputs: tuple[str, ...]) -> Output3:
+        return sum(max(dx, dy) for dx, dy in self.distances(inputs, sort=True))
 
     @ffc_samples(
         (
