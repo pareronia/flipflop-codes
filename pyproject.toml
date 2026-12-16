@@ -1,12 +1,12 @@
 [project]
 name = "flipflop-codes"
-version = "0.1.0"
+version = "2026"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "prettyprinter>=0.18.0",
-    "requests>=2.32.5",
+    "requests>=2.34.2",
 ]
 
 [tool.isort]
@@ -31,12 +31,12 @@ line-length = 79
 
 [tool.ruff.lint]
 select = ["ALL"]
-ignore = ["COM", "D1", "INP001", "PLR2004", "S101", "T20"]
+ignore = ["COM", "CPY001", "D1", "INP001", "PLR2004", "S101", "T20"]
 
 [tool.ruff.lint.isort]
 force-single-line = true
 
 [dependency-groups]
 dev = [
-    "types-requests>=2.32.4.20250913",
+    "types-requests>=2.33",
 ]
