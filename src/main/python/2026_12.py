@@ -1,12 +1,18 @@
 import itertools
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import Enum
+from enum import auto
+from enum import unique
+from math import gcd
+from typing import Self
 
 from ffc.common import SolutionBase
 from ffc.common import ffc_samples
 from ffc.common import to_blocks
 
-TEST1 = """\
+TEST = """\
 62 121 64 51 86 85 36 31 8 113 71 72 75 101 115 44 52 78 26 80 116 98 79 17 77
 110 91 10 9 55 74 107 67 93 54 81 25 58 82 56 5 89 32 14 119 48 35 109 47 21
 6 69 40 92 68 18 105 66 41 90 22 30 63 57 15 28 125 76 49 65 123 20 16 99 24
@@ -32,97 +38,147 @@ SIZE = 5
 class Solution(SolutionBase[Output1, Output2, Output3]):
     def part_1(self, inputs: tuple[str, ...]) -> Output1:
         game = BingoGame.from_input(inputs)
-        return self.solve(game, stop_count=5)
+        return self.solve(game, Mode.PART_1, stop_count=5)
 
-    def part_2(self, inputs: tuple[str, ...]) -> Output2:  # noqa:ARG002
-        return 0
+    def part_2(self, inputs: tuple[str, ...]) -> Output2:
+        game = BingoGame.from_input(inputs)
+        return self.solve(game, Mode.PART_2, stop_count=5)
 
     def part_3(self, inputs: tuple[str, ...]) -> Output3:  # noqa:ARG002
         return 0
 
-    def solve(self, game: BingoGame, stop_count: int) -> int:
-        return game.play(stop_count)
+    def solve(self, game: BingoGame, mode: Mode, stop_count: int) -> int:
+        return game.play(mode, stop_count)
 
     @ffc_samples(
         (
-            ("part_1", TEST1, 49),
-            ("part_2", TEST1, 63),
-            ("part_3", TEST1, 0),
+            ("part_1", TEST, 49),
+            ("part_2", TEST, 63),
         )
     )
     def samples(self) -> None:
         pass
 
 
-@dataclass
-class Board:
+@dataclass(frozen=True)
+class Cube:
     MARKED = -1
 
-    numbers: list[list[int]]
-
-    def __init__(self, numbers: list[str]) -> None:
-        self.numbers = [
-            [int(_) for _ in s.split()] for i, s in enumerate(numbers)
-        ]
+    numbers: list[list[list[int]]]
 
     def mark(self, number: int) -> None:
-        for row in self.numbers:
-            for i, c in enumerate(row):
-                if c == number:
-                    row[i] = Board.MARKED
+        for z in range(len(self.numbers)):
+            for row in self.numbers[z]:
+                for i, c in enumerate(row):
+                    if c == number:
+                        row[i] = Cube.MARKED
 
-    def wins(self) -> int:
-        return sum(
-            all(val == Board.MARKED for val in rcd)
-            for rcd in itertools.chain(
-                (row for row in self.numbers),
-                (
-                    [self.numbers[row][col] for row in range(SIZE)]
-                    for col in range(SIZE)
-                ),
-                [[self.numbers[SIZE - 1 - i][i] for i in range(SIZE)]],
-                [[self.numbers[i][i] for i in range(SIZE)]],
-            )
-        )
+    def wins(self, mode: Mode) -> int:
+        size_z = len(self.numbers)
+        match mode:
+            case Mode.PART_1:
+                fives = list[Iterable[list[int]]]()
+                for z in range(size_z):
+                    fives.append(self.numbers[z])
+                    fives.append(
+                        [
+                            [self.numbers[z][row][col] for row in range(SIZE)]
+                            for col in range(SIZE)
+                        ]
+                    )
+                    fives.append(
+                        [
+                            [
+                                self.numbers[z][SIZE - 1 - i][i]
+                                for i in range(SIZE)
+                            ]
+                        ],
+                    )
+                    fives.append(
+                        [[self.numbers[z][i][i] for i in range(SIZE)]],
+                    )
+                return sum(
+                    all(val == Cube.MARKED for val in rcd)
+                    for rcd in itertools.chain(*fives)
+                )
+            case _:
+                return sum(
+                    all(val == Cube.MARKED for val in line)
+                    for line in tuple(
+                        tuple(self.numbers[z][y][x] for x, y, z in p)
+                        for p in CubeLines.lines
+                    )
+                )
 
 
-@dataclass
-class Bingo:
-    draw: int
-    board: Board
-
-
-@dataclass
-class BingoGame:
-    draws: list[int]
-    boards: list[Board]
+class CubeLines:
+    lines: set[tuple[tuple[int, int, int], ...]]
 
     @classmethod
-    def from_input(cls, inputs: tuple[str, ...]) -> BingoGame:
+    def create(cls) -> None:
+        pts = set[tuple[tuple[int, int, int], ...]]()
+        for dx, dy, dz in itertools.product(
+            range(-(SIZE - 1), SIZE), repeat=3
+        ):
+            if (
+                gcd(gcd(abs(dx), abs(dy)), abs(dz)) != 1
+                or dx < 0
+                or (dx == 0 and dy < 0)
+                or (dx == 0 and dy == 0 and dz < 0)
+            ):
+                continue
+            for x, y, z in itertools.product(range(SIZE), repeat=3):
+                p = tuple(
+                    (x + i * dx, y + i * dy, z + i * dz) for i in range(SIZE)
+                )
+                if all(all(0 <= ppp < SIZE for ppp in pp) for pp in p):
+                    pts.add(p)
+        CubeLines.lines = pts
+
+
+@dataclass(frozen=True)
+class BingoGame:
+    draws: list[int]
+    cubes: list[Cube]
+
+    @classmethod
+    def from_input(cls, inputs: tuple[str, ...]) -> Self:
         blocks = to_blocks(inputs)
         draws = [int(_) for _ in " ".join(blocks[0]).split()]
-        boards = []
-        for i in range(len(blocks[1])):
-            sp = blocks[1][i].split()
-            board = Board(
+        cubes = [
+            Cube(
                 [
-                    " ".join(sp[j : j + SIZE])
-                    for j in range(0, SIZE * SIZE, SIZE)
+                    [
+                        [int(n) for n in sp[j : j + SIZE]]
+                        for j in range(0, SIZE * SIZE, SIZE)
+                    ]
+                    for sp in (
+                        blocks[1][i].split() for i in range(c, c + SIZE)
+                    )
                 ]
             )
-            boards.append(board)
-        return BingoGame(draws, boards)
+            for c in range(0, len(blocks[1]), SIZE)
+        ]
+        return cls(draws, cubes)
 
-    def play(self, stop_count: int) -> int:
+    def play(self, mode: Mode, stop_count: int) -> int:
         for draw in self.draws:
-            for b in self.boards:
-                b.mark(draw)
-            winners = sum(b.wins() for b in self.boards)
-            if winners >= stop_count:
-                return draw
+            for c in self.cubes:
+                c.mark(draw)
+                winners = sum(c.wins(mode) for c in self.cubes)
+                if winners >= stop_count:
+                    return draw
         raise RuntimeError
 
 
+@unique
+class Mode(Enum):
+    PART_1 = auto()
+    PART_2 = auto()
+    PART_3 = auto()
+
+
+CubeLines.create()
 solution = Solution(2026, 12)
 
 
