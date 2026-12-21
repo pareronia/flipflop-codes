@@ -1,12 +1,15 @@
 import itertools
 import sys
 from collections.abc import Iterable
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from enum import auto
 from enum import unique
 from math import gcd
+from typing import Protocol
 from typing import Self
+from typing import override
 
 from ffc.common import SolutionBase
 from ffc.common import ffc_samples
@@ -37,18 +40,13 @@ SIZE = 5
 
 class Solution(SolutionBase[Output1, Output2, Output3]):
     def part_1(self, inputs: tuple[str, ...]) -> Output1:
-        game = BingoGame.from_input(inputs)
-        return self.solve(game, Mode.PART_1, stop_count=5)
+        return BingoGame.from_input(inputs, Mode.PART_1).play(stop_count=5)
 
     def part_2(self, inputs: tuple[str, ...]) -> Output2:
-        game = BingoGame.from_input(inputs)
-        return self.solve(game, Mode.PART_2, stop_count=5)
+        return BingoGame.from_input(inputs, Mode.PART_2).play(stop_count=5)
 
-    def part_3(self, inputs: tuple[str, ...]) -> Output3:  # noqa:ARG002
-        return 0
-
-    def solve(self, game: BingoGame, mode: Mode, stop_count: int) -> int:
-        return game.play(mode, stop_count)
+    def part_3(self, inputs: tuple[str, ...]) -> Output3:
+        return BingoGame.from_input(inputs, Mode.PART_3).play(stop_count=5)
 
     @ffc_samples(
         (
@@ -60,55 +58,96 @@ class Solution(SolutionBase[Output1, Output2, Output3]):
         pass
 
 
+class BingoSpace(Protocol):
+    def mark(self, number: int) -> None:
+        pass
+
+    def wins(self) -> int:
+        pass
+
+
 @dataclass(frozen=True)
-class Cube:
+class Card(BingoSpace):
+    MARKED = -1
+
+    numbers: list[list[int]]
+
+    @override
+    def mark(self, number: int) -> None:
+        for row in self.numbers:
+            for i, c in enumerate(row):
+                if c == number:
+                    row[i] = Card.MARKED
+
+    @override
+    def wins(self) -> int:
+        lines = list[Iterable[list[int]]]()
+        lines.append(self.numbers)
+        lines.append(
+            [self.numbers[row][col] for row in range(SIZE)]
+            for col in range(SIZE)
+        )
+        lines.append(
+            [[self.numbers[SIZE - 1 - i][i] for i in range(SIZE)]],
+        )
+        lines.append(
+            [[self.numbers[i][i] for i in range(SIZE)]],
+        )
+        return sum(
+            all(val == Card.MARKED for val in rcd)
+            for rcd in itertools.chain(*lines)
+        )
+
+
+@dataclass(frozen=True)
+class Cube(BingoSpace):
     MARKED = -1
 
     numbers: list[list[list[int]]]
 
+    @override
     def mark(self, number: int) -> None:
-        for z in range(len(self.numbers)):
-            for row in self.numbers[z]:
+        for plane in self.numbers:
+            for row in plane:
                 for i, c in enumerate(row):
                     if c == number:
                         row[i] = Cube.MARKED
 
-    def wins(self, mode: Mode) -> int:
-        size_z = len(self.numbers)
-        match mode:
-            case Mode.PART_1:
-                fives = list[Iterable[list[int]]]()
-                for z in range(size_z):
-                    fives.append(self.numbers[z])
-                    fives.append(
-                        [
-                            [self.numbers[z][row][col] for row in range(SIZE)]
-                            for col in range(SIZE)
-                        ]
-                    )
-                    fives.append(
-                        [
-                            [
-                                self.numbers[z][SIZE - 1 - i][i]
-                                for i in range(SIZE)
-                            ]
-                        ],
-                    )
-                    fives.append(
-                        [[self.numbers[z][i][i] for i in range(SIZE)]],
-                    )
-                return sum(
-                    all(val == Cube.MARKED for val in rcd)
-                    for rcd in itertools.chain(*fives)
-                )
-            case _:
-                return sum(
-                    all(val == Cube.MARKED for val in line)
-                    for line in tuple(
-                        tuple(self.numbers[z][y][x] for x, y, z in p)
-                        for p in CubeLines.lines
-                    )
-                )
+    @override
+    def wins(self) -> int:
+        return sum(
+            all(val == Cube.MARKED for val in line)
+            for line in tuple(
+                tuple(self.numbers[z][y][x] for x, y, z in p)
+                for p in CubeLines.lines
+            )
+        )
+
+
+@dataclass(frozen=True)
+class HyperCube(BingoSpace):
+    MARKED = -1
+
+    numbers: list[list[list[list[int]]]]
+
+    @override
+    def mark(self, number: int) -> None:
+        for cube in self.numbers:
+            for plane in cube:
+                for row in plane:
+                    for i, c in enumerate(row):
+                        if c == number:
+                            row[i] = HyperCube.MARKED
+
+    @override
+    def wins(self) -> int:
+        return sum(
+            all(val == HyperCube.MARKED for val in line)
+            for line in tuple(
+                tuple(self.numbers[w][z][y][x] for x, y, z, w in p)
+                for p in HyperCubeLines.lines
+            )
+        )
 
 
 class CubeLines:
@@ -136,38 +175,100 @@ class CubeLines:
         CubeLines.lines = pts
 
 
+class HyperCubeLines:
+    lines: set[tuple[tuple[int, int, int, int], ...]]
+
+    @classmethod
+    def create(cls) -> None:
+        pts = set[tuple[tuple[int, int, int, int], ...]]()
+        for dx, dy, dz, dw in itertools.product(
+            range(-(SIZE - 1), SIZE), repeat=4
+        ):
+            if (
+                gcd(gcd(gcd(abs(dx), abs(dy)), abs(dz)), abs(dw)) != 1
+                or dx < 0
+                or (dx == 0 and dy < 0)
+                or (dx == 0 and dy == 0 and dz < 0)
+                or (dx == 0 and dy == 0 and dz == 0 and dw < 0)
+            ):
+                continue
+            for x, y, z, w in itertools.product(range(SIZE), repeat=4):
+                p = tuple(
+                    (x + i * dx, y + i * dy, z + i * dz, w + i * dw)
+                    for i in range(SIZE)
+                )
+                if all(all(0 <= ppp < SIZE for ppp in pp) for pp in p):
+                    pts.add(p)
+        HyperCubeLines.lines = pts
+
+
 @dataclass(frozen=True)
 class BingoGame:
     draws: list[int]
-    cubes: list[Cube]
+    spaces: Sequence[BingoSpace]
 
     @classmethod
-    def from_input(cls, inputs: tuple[str, ...]) -> Self:
+    def from_input(cls, inputs: tuple[str, ...], mode: Mode) -> Self:
         blocks = to_blocks(inputs)
         draws = [int(_) for _ in " ".join(blocks[0]).split()]
-        cubes = [
-            Cube(
-                [
-                    [
-                        [int(n) for n in sp[j : j + SIZE]]
-                        for j in range(0, SIZE * SIZE, SIZE)
-                    ]
+        match mode:
+            case Mode.PART_1:
+                cards = [
+                    Card(
+                        [
+                            [int(n) for n in sp[j : j + SIZE]]
+                            for j in range(0, SIZE * SIZE, SIZE)
+                        ]
+                    )
                     for sp in (
-                        blocks[1][i].split() for i in range(c, c + SIZE)
+                        blocks[1][i].split() for i in range(len(blocks[1]))
                     )
                 ]
-            )
-            for c in range(0, len(blocks[1]), SIZE)
-        ]
-        return cls(draws, cubes)
+                return cls(draws, cards)
+            case Mode.PART_2:
+                cubes = [
+                    Cube(
+                        [
+                            [
+                                [int(n) for n in sp[j : j + SIZE]]
+                                for j in range(0, SIZE * SIZE, SIZE)
+                            ]
+                            for sp in (
+                                blocks[1][i].split()
+                                for i in range(c, c + SIZE)
+                            )
+                        ]
+                    )
+                    for c in range(0, len(blocks[1]), SIZE)
+                ]
+                return cls(draws, cubes)
+            case Mode.PART_3:
+                hyper_cubes = [
+                    HyperCube(
+                        [
+                            [
+                                [
+                                    [int(n) for n in sp[j : j + SIZE]]
+                                    for j in range(0, SIZE * SIZE, SIZE)
+                                ]
+                                for sp in (
+                                    blocks[1][i].split()
+                                    for i in range(c, c + SIZE)
+                                )
+                            ]
+                            for c in range(0, len(blocks[1]), SIZE)
+                        ]
+                    )
+                ]
+                return cls(draws, hyper_cubes)
 
-    def play(self, mode: Mode, stop_count: int) -> int:
+    def play(self, stop_count: int) -> int:
         for draw in self.draws:
-            for c in self.cubes:
-                c.mark(draw)
-                winners = sum(c.wins(mode) for c in self.cubes)
-                if winners >= stop_count:
-                    return draw
+            for s in self.spaces:
+                s.mark(draw)
+            winners = sum(s.wins() for s in self.spaces)
+            if winners >= stop_count:
+                return draw
         raise RuntimeError
 
 
@@ -179,6 +280,7 @@ class Mode(Enum):
 
 
 CubeLines.create()
+HyperCubeLines.create()
 solution = Solution(2026, 12)
 
 
